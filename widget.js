@@ -1,4 +1,4 @@
-// VS Widget 2.0.10
+// VS Widget 2.0.11
 const URL="https://vs.belregion.ru/schools/diary";
 const fm=FileManager.local(), path=fm.joinPath(fm.documentsDirectory(),"vs-v2.json");
 const date=(offset=0)=>new Date(Date.now()+10800000+offset*86400000);
@@ -105,7 +105,9 @@ const w=new ListWidget();w.setPadding(10,12,10,12);
 const g=new LinearGradient();g.colors=["#39104F","#671C79","#96357E"].map(x=>new Color(x));g.locations=[0,.6,1];w.backgroundGradient=g;
 const white=new Color("#FFFFFF"), muted=new Color("#EBC7F2"), accent=new Color("#FFC2EF");
 function txt(s,v,n,c=white,b=false,l=1){const t=s.addText(String(v));t.font=b?Font.boldSystemFont(n):Font.mediumSystemFont(n);t.textColor=c;t.lineLimit=l;t.minimumScaleFactor=.75;return t;}
-if(["large","extraLarge"].includes(config.widgetFamily) || (!config.runsInWidget && !config.runsInShortcut)){
+const parameter=String(args.widgetParameter||"").trim().toLowerCase();
+const forceLarge=parameter==="large" || parameter.startsWith("large:");
+if(forceLarge || ["large","extraLarge"].includes(config.widgetFamily) || (!config.runsInWidget && !config.runsInShortcut)){
  w.setPadding(10,14,10,14);
  const h=w.addStack();txt(h,label(date()).toUpperCase(),13,muted,true);h.addSpacer();txt(h,"ВШ",14,accent,true);
  const ls=cache[today]?.lessons||[], n=date(), m=n.getUTCHours()*60+n.getUTCMinutes(), done=ls.filter(x=>m>=min(x.end)).length, cur=ls.find(x=>m>=min(x.start)&&m<min(x.end)), next=ls.find(x=>m<min(x.start));
@@ -115,7 +117,7 @@ if(["large","extraLarge"].includes(config.widgetFamily) || (!config.runsInWidget
  txt(w,(cur?"До звонка "+(min(cur.end)-m)+" мин":next?"Начало в "+next.start:ls.length?"Конец в "+ls[ls.length-1].end:"Обнови VC")+"  ·  "+done+"/"+ls.length+" уроков",12,accent,true);
  w.addSpacer(5);
  const section=(name)=>{const a=w.addStack();a.backgroundColor=new Color("#FFFFFF",.10);a.cornerRadius=5;a.setPadding(3,6,3,6);txt(a,name,11,accent,true);a.addSpacer();};
- const mode=String(args.widgetParameter||"").trim();
+ const mode=forceLarge?(parameter.split(":")[1]||"1"):parameter;
  if(mode!=="3"){
  section("ДЗ НА ЗАВТРА · "+label(date(1)));
  const limit=mode==="2"?hw.length:Math.min(hw.length,4), start=mode==="2"?4:0;
