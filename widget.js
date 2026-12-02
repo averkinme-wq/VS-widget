@@ -1,4 +1,4 @@
-// VS Widget 2.0.8
+// VS Widget 2.0.9
 const URL="https://vs.belregion.ru/schools/diary";
 const fm=FileManager.local(), path=fm.joinPath(fm.documentsDirectory(),"vs-v2.json");
 const date=(offset=0)=>new Date(Date.now()+10800000+offset*86400000);
@@ -105,6 +105,36 @@ const w=new ListWidget();w.setPadding(10,12,10,12);
 const g=new LinearGradient();g.colors=["#39104F","#671C79","#96357E"].map(x=>new Color(x));g.locations=[0,.6,1];w.backgroundGradient=g;
 const white=new Color("#FFFFFF"), muted=new Color("#EBC7F2"), accent=new Color("#FFC2EF");
 function txt(s,v,n,c=white,b=false,l=1){const t=s.addText(String(v));t.font=b?Font.boldSystemFont(n):Font.mediumSystemFont(n);t.textColor=c;t.lineLimit=l;t.minimumScaleFactor=.75;return t;}
+if(config.widgetFamily==="large" || (!config.runsInWidget && !config.runsInShortcut)){
+ w.setPadding(14,15,12,15);
+ const h=w.addStack();txt(h,label(date()).toUpperCase(),13,muted,true);h.addSpacer();txt(h,"ВШ",14,accent,true);
+ const ls=cache[today]?.lessons||[], n=date(), m=n.getUTCHours()*60+n.getUTCMinutes(), done=ls.filter(x=>m>=min(x.end)).length, cur=ls.find(x=>m>=min(x.start)&&m<min(x.end)), next=ls.find(x=>m<min(x.start));
+ const hw=homework(), tm=cache[tomorrow]?.lessons||[];
+ w.addSpacer(7);
+ txt(w,cur?.subject||next?.subject||(ls.length?"Уроки окончены":cache[today]?"Нет уроков":"Нет данных"),22,white,true,1);
+ txt(w,(cur?"До звонка "+(min(cur.end)-m)+" мин":next?"Начало в "+next.start:ls.length?"Конец в "+ls[ls.length-1].end:"Обнови VC")+"  ·  "+done+"/"+ls.length+" уроков",12,accent,true);
+ w.addSpacer(8);
+ const section=(name)=>{const a=w.addStack();a.backgroundColor=new Color("#FFFFFF",.10);a.cornerRadius=5;a.setPadding(3,6,3,6);txt(a,name,11,accent,true);a.addSpacer();};
+ const mode=String(args.widgetParameter||"").trim();
+ if(mode!=="3"){
+ section("ДЗ НА ЗАВТРА · "+label(date(1)));
+ const limit=mode==="2"?hw.length:Math.min(hw.length,4), start=mode==="2"?4:0;
+ const items=hw.slice(start,limit);
+ if(!items.length)txt(w,cache[tomorrow]?"Нет заданий на этой странице":"Не загружено",13,muted);
+ for(const l of items.slice(0,mode==="2"?6:4)){w.addSpacer(3);txt(w,l.subject,14,white,true);txt(w,l.hw,12,muted,false,mode==="2"?3:2);}
+ if(mode!=="2"&&hw.length>4)txt(w,"+"+(hw.length-4)+" заданий · страница 2",11,accent);
+ }
+ if(mode!=="2"){
+ w.addSpacer(7);section("РАСПИСАНИЕ НА ЗАВТРА");
+ if(!tm.length)txt(w,cache[tomorrow]?"Нет уроков":"Не загружено",13,muted);
+ const cols=w.addStack();cols.layoutHorizontally();const split=Math.ceil(tm.length/2);
+ for(let i=0;i<2;i++){if(i)cols.addSpacer(8);const c=cols.addStack();c.layoutVertically();c.size=new Size(0,0);for(const l of tm.slice(i*split,(i+1)*split)){c.addSpacer(3);txt(c,l.subject,mode==="3"?15:12,white,true);txt(c,l.start+"–"+l.end+" · "+l.room,mode==="3"?12:10,muted);}}
+ }
+ w.addSpacer();const f=w.addStack();const u=cache[tomorrow]?.updated||cache[today]?.updated;txt(f,u?"Данные "+new Date(u+10800000).toISOString().slice(11,16):"Нет сохранённых данных",10,muted);f.addSpacer();txt(f,error?"Ошибка загрузки":"ВШ",10,accent,true);
+ w.refreshAfterDate=new Date(Date.now()+15*60000);
+ if(config.runsInWidget)Script.setWidget(w);else {if(error){const a=new Alert();a.title="Ошибка ВШ";a.message=error;a.addAction("OK");await a.present();}await w.presentLarge();}
+ Script.complete();return;
+}
 if(String(args.widgetParameter||"").trim()==="3"){
  const h=w.addStack();txt(h,"РАСПИСАНИЕ НА ЗАВТРА",12,white,true);h.addSpacer();txt(h,label(date(1)),11,muted,true);
  w.addSpacer(4);
