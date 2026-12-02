@@ -1,4 +1,4 @@
-// VS Widget 2.0
+// VS Widget 2.0.1
 const URL="https://vs.belregion.ru/schools/diary";
 const fm=FileManager.local(), path=fm.joinPath(fm.documentsDirectory(),"vs-v2.json");
 const date=(offset=0)=>new Date(Date.now()+10800000+offset*86400000);
@@ -19,7 +19,16 @@ function parse(raw){
  out.push({subject:subject.replace(/\s*\(.*\)$/,""),start:m[1],end:m[2],room,hw:hw.join(" ")});
  }return out;
 }
-let cache={};try{cache=JSON.parse(fm.readString(path))}catch(e){}
+let cache={};
+try {
+ if(fm.fileExists(path)) {
+  const saved=JSON.parse(fm.readString(path));
+  if(saved && typeof saved==="object" && !Array.isArray(saved)) cache=saved;
+ }
+} catch(e) { console.log("Cache: "+String(e)); }
+for(const k of Object.keys(cache)) {
+ if(!cache[k] || !Array.isArray(cache[k].lessons)) delete cache[k];
+}
 let error="";
 async function readDay(web,d,click){
  const target=weekdays[d.getUTCDay()]+d.getUTCDate();
