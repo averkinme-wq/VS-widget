@@ -1,0 +1,68 @@
+// VS Widget 2.0
+const URL="https://vs.belregion.ru/schools/diary";
+const fm=FileManager.local(), path=fm.joinPath(fm.documentsDirectory(),"vs-v2.json");
+const date=(offset=0)=>new Date(Date.now()+10800000+offset*86400000);
+const key=d=>d.toISOString().slice(0,10);
+const today=key(date()), tomorrow=key(date(1));
+const weekdays=["Вс","Пн","Вт","Ср","Чт","Пт","Сб"];
+const months=["января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"];
+const label=d=>d.getUTCDate()+" "+months[d.getUTCMonth()];
+const min=s=>{const [h,m]=s.split(":").map(Number);return h*60+m};
+function parse(raw){
+ const a=raw.split("\n").map(x=>x.trim()).filter(Boolean), out=[];
+ const re=/^(\d{2}:\d{2})\s*[-–—]\s*(\d{2}:\d{2})$/;
+ for(let i=0;i<a.length;i++){
+ const m=a[i].match(re);if(!m)continue;
+ const subject=a[i+1]||"";if(!subject||/основы программирования на python/i.test(subject))continue;
+ const room=a.slice(Math.max(0,i-4),i).reverse().find(x=>/каб\./i.test(x))||"";
+ let hw=[];for(let j=i+2;j<a.length;j++){if(/^\d+\s*мин\.|^\d{1,2}$|Скачать расписание/i.test(a[j])||re.test(a[j]))break;hw.push(a[j]);}
+ out.push({subject:subject.replace(/\s*\(.*\)$/,""),start:m[1],end:m[2],room,hw:hw.join(" ")});
+ }return out;
+}
+let cache={};try{cache=JSON.parse(fm.readString(path))}catch(e){}
+let error="";
+async function readDay(web,d,click){
+ const target=weekdays[d.getUTCDay()]+d.getUTCDate();
+ const expected=label(d);
+ return await web.evaluateJavaScript(`(async()=>{try{
+ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+ const ready=async(expected)=>{for(let i=0;i<60;i++){let t=document.body.innerText;let lines=t.split("\\n");let heading=lines.find(x=>/^(Понедельник|Вторник|Среда|Четверг|Пятница|Суббота|Воскресенье),/i.test(x.trim()))||"";if(heading.toLowerCase().replace(/,\\s*0/," , ").includes(expected.toLowerCase())&&!t.includes("Информация загружается")&&(/\\d{2}:\\d{2}\\s*[-–—]\\s*\\d{2}:\\d{2}/.test(t)||/нет уроков|нет занятий|уроков нет|занятий нет|выходной/i.test(t)))return t;await sleep(500);}throw Error("День не загрузился");};
+ if(${JSON.stringify(click)}){await ready(${JSON.stringify(label(date()))});const target=${JSON.stringify(target)};const nodes=[...document.querySelectorAll("*")].filter(e=>e.getClientRects().length&&(e.innerText||"").replace(/\\s/g,"")===target);if(!nodes.length)throw Error("Дата вне текущей недели или кнопка не найдена");nodes[nodes.length-1].click();await sleep(800);}
+ completion({text:await ready(${JSON.stringify(expected)})});
+ }catch(e){completion({error:String(e)})}})()`,true);
+}
+if(!config.runsInWidget){
+ try{
+ const web=new WebView();await web.loadURL(URL);
+ const a=await readDay(web,date(),false);if(a.error)throw Error(a.error);
+ cache[today]={lessons:parse(a.text),updated:Date.now()};
+ fm.writeString(path,JSON.stringify(cache));
+ const b=await readDay(web,date(1),true);if(b.error)throw Error(b.error);
+ cache[tomorrow]={lessons:parse(b.text),updated:Date.now()};
+ for(const k of Object.keys(cache))if(k<today)delete cache[k];
+ fm.writeString(path,JSON.stringify(cache));
+ }catch(e){error=String(e);console.log(error);}
+}
+const w=new ListWidget();w.setPadding(10,12,10,12);
+const g=new LinearGradient();g.colors=["#39104F","#671C79","#96357E"].map(x=>new Color(x));g.locations=[0,.6,1];w.backgroundGradient=g;
+const white=new Color("#FFFFFF"), muted=new Color("#EBC7F2"), accent=new Color("#FFC2EF");
+function txt(s,v,n,c=white,b=false,l=1){const t=s.addText(String(v));t.font=b?Font.boldSystemFont(n):Font.mediumSystemFont(n);t.textColor=c;t.lineLimit=l;t.minimumScaleFactor=.75;return t;}
+const header=w.addStack();txt(header,label(date()).toUpperCase(),11,muted,true);header.addSpacer();txt(header,"ВШ",12,accent,true);
+w.addSpacer(5);
+const body=w.addStack();body.layoutHorizontally();const left=body.addStack();left.layoutVertically();left.size=new Size(132,0);
+const lessons=cache[today]?.lessons||[], now=date(), m=now.getUTCHours()*60+now.getUTCMinutes(), current=lessons.find(x=>m>=min(x.start)&&m<min(x.end)), next=lessons.find(x=>m<min(x.start)), done=lessons.filter(x=>m>=min(x.end)).length;
+txt(left,current?"СЕЙЧАС":next?"СЛЕДУЮЩИЙ":"УЧЕБНЫЙ ДЕНЬ",10,muted,true);
+left.addSpacer(3);
+txt(left,current?.subject||next?.subject||(lessons.length?"Уроки окончены":cache[today]?"Нет уроков":"Нет данных"),19,white,true,2);
+txt(left,current?"До звонка "+(min(current.end)-m)+" мин":next?"Через "+(min(next.start)-m)+" мин":lessons.length?"Конец в "+lessons[lessons.length-1].end:"Обнови в Scriptable",12,accent,true);
+if(current||next)txt(left,(current||next).room,11,muted);
+left.addSpacer(4);txt(left,done+"/"+lessons.length+" уроков",11,muted);
+const bar=left.addStack();bar.size=new Size(118,5);bar.backgroundColor=new Color("#FFFFFF",.2);bar.cornerRadius=3;bar.spacing=0;if(done&&lessons.length){const fill=bar.addStack();fill.size=new Size(118*done/lessons.length,5);fill.backgroundColor=accent;fill.cornerRadius=3;}if(done<lessons.length||!lessons.length)bar.addSpacer();
+body.addSpacer(10);const right=body.addStack();right.layoutVertically();txt(right,"ДЗ НА ЗАВТРА",11,muted,true);right.addSpacer(4);
+const hw=(cache[tomorrow]?.lessons||[]).filter(x=>x.hw&&!/ещ[её] не задано|^не задано$/i.test(x.hw));const unique=hw.filter((x,i)=>hw.findIndex(y=>y.subject===x.subject&&y.hw===x.hw)===i);
+for(const l of unique.slice(0,2)){txt(right,l.subject,13,white,true);txt(right,l.hw,12,muted);right.addSpacer(3);}
+if(!unique.length)txt(right,cache[tomorrow]?"Нет заданий":"Не загружено",13,white,true,2);else if(unique.length>2)txt(right,"+"+(unique.length-2)+" задания",11,accent);
+w.addSpacer();const foot=w.addStack();const updated=cache[today]?.updated;txt(foot,updated?"Данные "+new Date(updated+10800000).toISOString().slice(11,16):"Нет сохранённых данных",10,muted);foot.addSpacer();if(error)txt(foot,"Ошибка загрузки",10,accent);
+w.refreshAfterDate=new Date(Date.now()+15*60000);
+if(config.runsInWidget)Script.setWidget(w);else if(!config.runsInShortcut)await w.presentMedium();
+Script.complete();
