@@ -1,4 +1,4 @@
-// VS Widget 2.0.2
+// VS Widget 2.0.3
 const URL="https://vs.belregion.ru/schools/diary";
 const fm=FileManager.local(), path=fm.joinPath(fm.documentsDirectory(),"vs-v2.json");
 const date=(offset=0)=>new Date(Date.now()+10800000+offset*86400000);
@@ -33,12 +33,23 @@ let error="";
 async function readDay(web,d,click){
  const target=weekdays[d.getUTCDay()]+d.getUTCDate();
  const expected=label(d);
- return await web.evaluateJavaScript(`(async()=>{try{
- const sleep=ms=>new Promise(r=>setTimeout(r,ms));
- const ready=async(expected)=>{for(let i=0;i<60;i++){let t=document.body.innerText;let lines=t.split("\\n");let heading=lines.find(x=>/^(Понедельник|Вторник|Среда|Четверг|Пятница|Суббота|Воскресенье),/i.test(x.trim()))||"";if(heading.toLowerCase().replace(/,\\s*0/," , ").includes(expected.toLowerCase())&&!t.includes("Информация загружается")&&(/\\d{2}:\\d{2}\\s*[-–—]\\s*\\d{2}:\\d{2}/.test(t)||/нет уроков|нет занятий|уроков нет|занятий нет|выходной/i.test(t)))return t;await sleep(500);}throw Error("День не загрузился");};
- if(${JSON.stringify(click)}){await ready(${JSON.stringify(label(date()))});const target=${JSON.stringify(target)};const nodes=[...document.querySelectorAll("*")].filter(e=>e.getClientRects().length&&(e.innerText||"").replace(/\\s/g,"")===target);if(!nodes.length)throw Error("Дата вне текущей недели или кнопка не найдена");nodes[nodes.length-1].click();await sleep(800);}
- completion({text:await ready(${JSON.stringify(expected)})});
- }catch(e){completion({error:String(e)})}})()`,true);
+ async function ready(expected){
+  for(let i=0;i<60;i++){
+   const t=await web.evaluateJavaScript("String(document.body ? document.body.innerText : '')");
+   const heading=t.split("\n").find(x=>/^(Понедельник|Вторник|Среда|Четверг|Пятница|Суббота|Воскресенье),/i.test(x.trim()))||"";
+   if(heading.toLowerCase().replace(/,\s*0/," , ").includes(expected.toLowerCase())&&!t.includes("Информация загружается")&&(/\d{2}:\d{2}\s*[-–—]\s*\d{2}:\d{2}/.test(t)||/нет уроков|нет занятий|уроков нет|занятий нет|выходной/i.test(t)))return t;
+   await new Promise(resolve=>Timer.schedule(500,false,resolve));
+  }
+  throw Error("День не загрузился: "+expected);
+ }
+ try{
+  if(click){
+   await ready(label(date()));
+   const clicked=await web.evaluateJavaScript(`(()=>{const target=${JSON.stringify(target)};const nodes=[...document.querySelectorAll("*")].filter(e=>e.getClientRects().length&&(e.innerText||"").replace(/\\s/g,"")===target);if(!nodes.length)return "missing";nodes[nodes.length-1].click();return "ok";})()`);
+   if(clicked!=="ok")throw Error("Кнопка даты не найдена: "+target);
+  }
+  return {text:await ready(expected)};
+ }catch(e){return {error:String(e)};}
 }
 if(!config.runsInWidget){
  try{
