@@ -1,4 +1,4 @@
-// VS Widget 2.0.6
+// VS Widget 2.0.7
 const URL="https://vs.belregion.ru/schools/diary";
 const fm=FileManager.local(), path=fm.joinPath(fm.documentsDirectory(),"vs-v2.json");
 const date=(offset=0)=>new Date(Date.now()+10800000+offset*86400000);
@@ -116,11 +116,15 @@ txt(left,current?"До звонка "+(min(current.end)-m)+" мин":next?"Че�
 if(current||next)txt(left,(current||next).room,11,muted);
 left.addSpacer(4);txt(left,done+"/"+lessons.length+" уроков",11,muted);
 const bar=left.addStack();bar.size=new Size(118,5);bar.backgroundColor=new Color("#FFFFFF",.2);bar.cornerRadius=3;bar.spacing=0;if(done&&lessons.length){const fill=bar.addStack();fill.size=new Size(118*done/lessons.length,5);fill.backgroundColor=accent;fill.cornerRadius=3;}if(done<lessons.length||!lessons.length)bar.addSpacer();
-body.addSpacer(10);const right=body.addStack();right.layoutVertically();right.url="scriptable:///run?scriptName="+encodeURIComponent(Script.name())+"&view=homework";txt(right,"ДЗ НА ЗАВТРА",11,muted,true);right.addSpacer(4);
-const hw=(cache[tomorrow]?.lessons||[]).filter(x=>x.hw&&!/ещ[её] не задано|^не задано$/i.test(x.hw));const unique=hw.filter((x,i)=>hw.findIndex(y=>y.subject===x.subject&&y.hw===x.hw)===i);
-for(const l of unique.slice(0,2)){txt(right,l.subject,13,white,true);txt(right,l.hw,12,muted);right.addSpacer(3);}
-if(!unique.length)txt(right,cache[tomorrow]?"Нет заданий":"Не загружено",13,white,true,2);else if(unique.length>2)txt(right,"+"+(unique.length-2)+" · Все ДЗ ›",11,accent);else if(unique.length)txt(right,"Все ДЗ ›",11,accent);
-w.addSpacer();const foot=w.addStack();const updated=cache[today]?.updated;txt(foot,updated?"Данные "+new Date(updated+10800000).toISOString().slice(11,16):"Нет сохранённых данных",10,muted);foot.addSpacer();if(error)txt(foot,"Ошибка загрузки",10,accent);
+body.addSpacer(10);const right=body.addStack();right.layoutVertically();
+const unique=homework();
+const pages=Math.max(1,Math.ceil(unique.length/2));
+const requested=Math.max(1,Math.floor(Number(args.widgetParameter)||1));
+const page=Math.min(requested,pages);
+txt(right,"ДЗ НА ЗАВТРА",11,muted,true);right.addSpacer(4);
+for(const l of unique.slice((page-1)*2,page*2)){txt(right,l.subject,13,white,true);txt(right,l.hw,12,muted,false,2);right.addSpacer(3);}
+if(!unique.length)txt(right,cache[tomorrow]?"Нет заданий":"Не загружено",13,white,true,2);
+w.addSpacer();const foot=w.addStack();const updated=cache[today]?.updated;txt(foot,updated?"Данные "+new Date(updated+10800000).toISOString().slice(11,16):"Нет сохранённых данных",10,muted);foot.addSpacer();if(error)txt(foot,"Ошибка загрузки",10,accent);else txt(foot,"ДЗ "+page+"/"+pages,10,accent,true);
 w.refreshAfterDate=new Date(Date.now()+15*60000);
 if(config.runsInWidget)Script.setWidget(w);else if(!config.runsInShortcut){if(error){const a=new Alert();a.title="Ошибка ВШ";a.message=error;a.addAction("OK");await a.present();}await w.presentMedium();}
 Script.complete();
