@@ -1,4 +1,4 @@
-// VS Widget 2.0.5
+// VS Widget 2.0.6
 const URL="https://vs.belregion.ru/schools/diary";
 const fm=FileManager.local(), path=fm.joinPath(fm.documentsDirectory(),"vs-v2.json");
 const date=(offset=0)=>new Date(Date.now()+10800000+offset*86400000);
@@ -29,6 +29,26 @@ try {
 for(const k of Object.keys(cache)) {
  if(!cache[k] || !Array.isArray(cache[k].lessons)) delete cache[k];
 }
+
+function homework(){
+ const hw=(cache[tomorrow]?.lessons||[]).filter(x=>x.hw&&!/ещ[её] не задано|^не задано$/i.test(x.hw));
+ return hw.filter((x,i)=>hw.findIndex(y=>y.subject===x.subject&&y.hw===x.hw)===i);
+}
+async function showHomework(){
+ const esc=x=>String(x).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+ const linkify=x=>String(x).split(/(https?:\/\/[^\s<>]+)/g).map((v,i)=>i%2?'<a href="'+esc(v)+'">'+esc(v)+'</a>':esc(v)).join("");
+ const items=homework();
+ const cards=items.map(x=>'<article><h2>'+esc(x.subject)+'</h2><p>'+linkify(x.hw)+'</p></article>').join("");
+ const web=new WebView();
+ await web.loadHTML('<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{font:17px -apple-system,sans-serif;color:white;background:linear-gradient(160deg,#39104f,#671c79,#96357e) fixed;margin:0;padding:24px 18px 40px}h1{font-size:30px;margin:0 0 6px}header{color:#ebc7f2;margin-bottom:24px}article{background:#ffffff19;border:1px solid #ffffff25;border-radius:18px;padding:16px;margin:0 0 12px}h2{font-size:19px;margin:0 0 8px}p{line-height:1.5;margin:0;white-space:pre-wrap;overflow-wrap:anywhere}a{color:#ffc2ef}</style></head><body><h1>ДЗ на завтра</h1><header>'+esc(label(date(1)))+' · '+items.length+' заданий</header>'+(cards||'<article>'+ (cache[tomorrow]?'Нет заданий':'Нет сохранённых данных. Запусти VC для обновления.')+'</article>')+'</body></html>');
+ await web.present();
+}
+if(!config.runsInWidget && !config.runsInShortcut && args.queryParameters.view==="homework"){
+ await showHomework();
+ Script.complete();
+ return;
+}
+
 let error="";
 async function readDay(web,d,click){
  const target=weekdays[d.getUTCDay()]+d.getUTCDate();
@@ -96,10 +116,10 @@ txt(left,current?"До звонка "+(min(current.end)-m)+" мин":next?"Че�
 if(current||next)txt(left,(current||next).room,11,muted);
 left.addSpacer(4);txt(left,done+"/"+lessons.length+" уроков",11,muted);
 const bar=left.addStack();bar.size=new Size(118,5);bar.backgroundColor=new Color("#FFFFFF",.2);bar.cornerRadius=3;bar.spacing=0;if(done&&lessons.length){const fill=bar.addStack();fill.size=new Size(118*done/lessons.length,5);fill.backgroundColor=accent;fill.cornerRadius=3;}if(done<lessons.length||!lessons.length)bar.addSpacer();
-body.addSpacer(10);const right=body.addStack();right.layoutVertically();txt(right,"ДЗ НА ЗАВТРА",11,muted,true);right.addSpacer(4);
+body.addSpacer(10);const right=body.addStack();right.layoutVertically();right.url="scriptable:///run?scriptName="+encodeURIComponent(Script.name())+"&view=homework";txt(right,"ДЗ НА ЗАВТРА",11,muted,true);right.addSpacer(4);
 const hw=(cache[tomorrow]?.lessons||[]).filter(x=>x.hw&&!/ещ[её] не задано|^не задано$/i.test(x.hw));const unique=hw.filter((x,i)=>hw.findIndex(y=>y.subject===x.subject&&y.hw===x.hw)===i);
 for(const l of unique.slice(0,2)){txt(right,l.subject,13,white,true);txt(right,l.hw,12,muted);right.addSpacer(3);}
-if(!unique.length)txt(right,cache[tomorrow]?"Нет заданий":"Не загружено",13,white,true,2);else if(unique.length>2)txt(right,"+"+(unique.length-2)+" задания",11,accent);
+if(!unique.length)txt(right,cache[tomorrow]?"Нет заданий":"Не загружено",13,white,true,2);else if(unique.length>2)txt(right,"+"+(unique.length-2)+" · Все ДЗ ›",11,accent);else if(unique.length)txt(right,"Все ДЗ ›",11,accent);
 w.addSpacer();const foot=w.addStack();const updated=cache[today]?.updated;txt(foot,updated?"Данные "+new Date(updated+10800000).toISOString().slice(11,16):"Нет сохранённых данных",10,muted);foot.addSpacer();if(error)txt(foot,"Ошибка загрузки",10,accent);
 w.refreshAfterDate=new Date(Date.now()+15*60000);
 if(config.runsInWidget)Script.setWidget(w);else if(!config.runsInShortcut){if(error){const a=new Alert();a.title="Ошибка ВШ";a.message=error;a.addAction("OK");await a.present();}await w.presentMedium();}
