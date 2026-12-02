@@ -1,4 +1,4 @@
-// VS Widget 2.0.4
+// VS Widget 2.0.5
 const URL="https://vs.belregion.ru/schools/diary";
 const fm=FileManager.local(), path=fm.joinPath(fm.documentsDirectory(),"vs-v2.json");
 const date=(offset=0)=>new Date(Date.now()+10800000+offset*86400000);
@@ -47,6 +47,7 @@ async function readDay(web,d,click){
    const loading=t.includes("Информация загружается");
    diagnostic="Дата: "+(actual?Number(actual[1])+" "+actual[2]:"не найдена")+"; уроки: "+hasLessons+"; загрузка: "+loading+"; дневник: "+/ДНЕВНИК/i.test(t)+"; вход: "+/Войти|Авторизация|Госуслуги/i.test(t);
    if(matches&&!loading&&(hasLessons||empty))return t;
+   if(!/ДНЕВНИК/i.test(t)&&/Войти|Авторизация|Госуслуги/i.test(t)&&!loading)throw Error("AUTH_REQUIRED");
    await new Promise(resolve=>Timer.schedule(500,false,resolve));
   }
   throw Error("Ожидалось: "+expected+". "+diagnostic);
@@ -63,7 +64,15 @@ async function readDay(web,d,click){
 if(!config.runsInWidget){
  try{
  const web=new WebView();await web.loadURL(URL);
- const a=await readDay(web,date(),false);if(a.error)throw Error(a.error);
+ let a=await readDay(web,date(),false);
+ if(a.error && a.error.includes("AUTH_REQUIRED") && !config.runsInShortcut){
+  const login=new Alert();login.title="Вход в ВШ";login.message="Войди через Госуслуги в открывшемся окне, перейди в дневник и закрой окно кнопкой Готово.";login.addAction("Открыть ВШ");login.addCancelAction("Отмена");
+  if(await login.presentAlert()!==0)throw Error("Вход отменён");
+  await web.present();
+  await web.loadURL(URL);
+  a=await readDay(web,date(),false);
+ }
+ if(a.error)throw Error(a.error.includes("AUTH_REQUIRED")?"Вход в ВШ не выполнен. Запусти VC и авторизуйся в его окне.":a.error);
  cache[today]={lessons:parse(a.text),updated:Date.now()};
  fm.writeString(path,JSON.stringify(cache));
  const b=await readDay(web,date(1),true);if(b.error)throw Error(b.error);
