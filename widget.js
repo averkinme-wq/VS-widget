@@ -1,4 +1,4 @@
-// VS Widget 2.0.1
+// VS Widget 2.0.2
 const URL="https://vs.belregion.ru/schools/diary";
 const fm=FileManager.local(), path=fm.joinPath(fm.documentsDirectory(),"vs-v2.json");
 const date=(offset=0)=>new Date(Date.now()+10800000+offset*86400000);
@@ -73,5 +73,5 @@ for(const l of unique.slice(0,2)){txt(right,l.subject,13,white,true);txt(right,l
 if(!unique.length)txt(right,cache[tomorrow]?"Нет заданий":"Не загружено",13,white,true,2);else if(unique.length>2)txt(right,"+"+(unique.length-2)+" задания",11,accent);
 w.addSpacer();const foot=w.addStack();const updated=cache[today]?.updated;txt(foot,updated?"Данные "+new Date(updated+10800000).toISOString().slice(11,16):"Нет сохранённых данных",10,muted);foot.addSpacer();if(error)txt(foot,"Ошибка загрузки",10,accent);
 w.refreshAfterDate=new Date(Date.now()+15*60000);
-if(config.runsInWidget)Script.setWidget(w);else if(!config.runsInShortcut)await w.presentMedium();
+if(config.runsInWidget)Script.setWidget(w);else if(!config.runsInShortcut){if(error){const a=new Alert();a.title="Ошибка ВШ";a.message=error;a.addAction("OK");await a.present();}await w.presentMedium();}
 Script.complete();
