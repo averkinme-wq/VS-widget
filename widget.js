@@ -1,4 +1,4 @@
-// VS Widget 2.0.7
+// VS Widget 2.0.8
 const URL="https://vs.belregion.ru/schools/diary";
 const fm=FileManager.local(), path=fm.joinPath(fm.documentsDirectory(),"vs-v2.json");
 const date=(offset=0)=>new Date(Date.now()+10800000+offset*86400000);
@@ -105,6 +105,25 @@ const w=new ListWidget();w.setPadding(10,12,10,12);
 const g=new LinearGradient();g.colors=["#39104F","#671C79","#96357E"].map(x=>new Color(x));g.locations=[0,.6,1];w.backgroundGradient=g;
 const white=new Color("#FFFFFF"), muted=new Color("#EBC7F2"), accent=new Color("#FFC2EF");
 function txt(s,v,n,c=white,b=false,l=1){const t=s.addText(String(v));t.font=b?Font.boldSystemFont(n):Font.mediumSystemFont(n);t.textColor=c;t.lineLimit=l;t.minimumScaleFactor=.75;return t;}
+if(String(args.widgetParameter||"").trim()==="3"){
+ const h=w.addStack();txt(h,"РАСПИСАНИЕ НА ЗАВТРА",12,white,true);h.addSpacer();txt(h,label(date(1)),11,muted,true);
+ w.addSpacer(4);
+ const ls=cache[tomorrow]?.lessons||[];
+ if(!ls.length)txt(w,cache[tomorrow]?"Нет уроков":"Нет данных · обнови VC",14,white,true);
+ const cols=w.addStack();cols.layoutHorizontally();
+ const split=Math.ceil(ls.length/2);
+ for(const group of [ls.slice(0,split),ls.slice(split)]){
+  const c=cols.addStack();c.layoutVertically();
+  for(const l of group){
+   const row=c.addStack();txt(row,l.subject,11,white,true);row.addSpacer();
+   txt(c,l.start+"–"+l.end+"  "+l.room,10,muted);c.addSpacer(2);
+  }
+  if(group.length===split)cols.addSpacer(8);
+ }
+ w.addSpacer();w.refreshAfterDate=new Date(Date.now()+15*60000);
+ if(config.runsInWidget)Script.setWidget(w);else if(!config.runsInShortcut)await w.presentMedium();
+ Script.complete();return;
+}
 const header=w.addStack();txt(header,label(date()).toUpperCase(),11,muted,true);header.addSpacer();txt(header,"ВШ",12,accent,true);
 w.addSpacer(5);
 const body=w.addStack();body.layoutHorizontally();const left=body.addStack();left.layoutVertically();left.size=new Size(132,0);
