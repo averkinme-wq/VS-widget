@@ -1,4 +1,4 @@
-// VS Widget 2.0.3
+// VS Widget 2.0.4
 const URL="https://vs.belregion.ru/schools/diary";
 const fm=FileManager.local(), path=fm.joinPath(fm.documentsDirectory(),"vs-v2.json");
 const date=(offset=0)=>new Date(Date.now()+10800000+offset*86400000);
@@ -34,13 +34,22 @@ async function readDay(web,d,click){
  const target=weekdays[d.getUTCDay()]+d.getUTCDate();
  const expected=label(d);
  async function ready(expected){
+  let diagnostic="Страница пустая";
+  const normalize=x=>x.toLowerCase().replace(/\s+/g," ").trim();
   for(let i=0;i<60;i++){
    const t=await web.evaluateJavaScript("String(document.body ? document.body.innerText : '')");
-   const heading=t.split("\n").find(x=>/^(Понедельник|Вторник|Среда|Четверг|Пятница|Суббота|Воскресенье),/i.test(x.trim()))||"";
-   if(heading.toLowerCase().replace(/,\s*0/," , ").includes(expected.toLowerCase())&&!t.includes("Информация загружается")&&(/\d{2}:\d{2}\s*[-–—]\s*\d{2}:\d{2}/.test(t)||/нет уроков|нет занятий|уроков нет|занятий нет|выходной/i.test(t)))return t;
+   const heading=t.split("\n").find(x=>/^(Понедельник|Вторник|Среда|Четверг|Пятница|Суббота|Воскресенье)\s*,/i.test(x.trim()))||"";
+   const actual=normalize(heading).match(/,\s*0?(\d{1,2})\s+([а-яё]+)/i);
+   const wanted=normalize(expected);
+   const matches=actual && (Number(actual[1])+" "+actual[2]===wanted);
+   const hasLessons=/\d{2}:\d{2}\s*[-–—]\s*\d{2}:\d{2}/.test(t);
+   const empty=/нет уроков|нет занятий|уроков нет|занятий нет|выходной/i.test(t);
+   const loading=t.includes("Информация загружается");
+   diagnostic="Дата: "+(actual?Number(actual[1])+" "+actual[2]:"не найдена")+"; уроки: "+hasLessons+"; загрузка: "+loading+"; дневник: "+/ДНЕВНИК/i.test(t)+"; вход: "+/Войти|Авторизация|Госуслуги/i.test(t);
+   if(matches&&!loading&&(hasLessons||empty))return t;
    await new Promise(resolve=>Timer.schedule(500,false,resolve));
   }
-  throw Error("День не загрузился: "+expected);
+  throw Error("Ожидалось: "+expected+". "+diagnostic);
  }
  try{
   if(click){
