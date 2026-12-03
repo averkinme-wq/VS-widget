@@ -1,4 +1,4 @@
-// VS Widget 2.0.12
+// VS Widget 2.0.13
 const URL="https://vs.belregion.ru/schools/diary";
 const fm=FileManager.local(), path=fm.joinPath(fm.documentsDirectory(),"vs-v2.json");
 const date=(offset=0)=>new Date(Date.now()+10800000+offset*86400000);
@@ -63,62 +63,77 @@ async function showHomework(){
  await web.loadHTML('<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{font:17px -apple-system,sans-serif;color:white;background:linear-gradient(160deg,#39104f,#671c79,#96357e) fixed;margin:0;padding:24px 18px 40px}h1{font-size:30px;margin:0 0 6px}header{color:#ebc7f2;margin-bottom:24px}article{background:#ffffff19;border:1px solid #ffffff25;border-radius:18px;padding:16px;margin:0 0 12px}h2{font-size:19px;margin:0 0 8px}p{line-height:1.5;margin:0;white-space:pre-wrap;overflow-wrap:anywhere}a{color:#ffc2ef}</style></head><body><h1>ДЗ на завтра</h1><header>'+esc(label(date(1)))+' · '+items.length+' заданий</header>'+(cards||'<article>'+ (cache[tomorrow]?'Нет заданий':'Нет сохранённых данных. Запусти VC для обновления.')+'</article>')+'</body></html>');
  await web.present();
 }
-if(!config.runsInWidget && !config.runsInShortcut && args.queryParameters.view==="homework"){
+if(!config.runsInWidget && !config.runsInShortcut && (args.queryParameters||{}).view==="homework"){
  await showHomework();
  Script.complete();
  return;
 }
 
 let error="";
-async function readDay(web,d,click){
- const target=weekdays[d.getUTCDay()]+d.getUTCDate();
- const expected=label(d);
- async function ready(expected){
-  let diagnostic="Страница пустая";
-  const normalize=x=>x.toLowerCase().replace(/\s+/g," ").trim();
-  for(let i=0;i<60;i++){
-   const t=await web.evaluateJavaScript("String(document.body ? document.body.innerText : '')");
-   const heading=t.split("\n").find(x=>/^(Понедельник|Вторник|Среда|Четверг|Пятница|Суббота|Воскресенье)\s*,/i.test(x.trim()))||"";
-   const actual=normalize(heading).match(/,\s*0?(\d{1,2})\s+([а-яё]+)/i);
-   const wanted=normalize(expected);
-   const matches=actual && (Number(actual[1])+" "+actual[2]===wanted);
-   const hasLessons=/\d{2}:\d{2}\s*[-–—]\s*\d{2}:\d{2}/.test(t);
-   const empty=/нет уроков|нет занятий|уроков нет|занятий нет|выходной/i.test(t);
-   const loading=t.includes("Информация загружается");
-   diagnostic="Дата: "+(actual?Number(actual[1])+" "+actual[2]:"не найдена")+"; уроки: "+hasLessons+"; загрузка: "+loading+"; дневник: "+/ДНЕВНИК/i.test(t)+"; вход: "+/Войти|Авторизация|Госуслуги/i.test(t);
-   if(matches&&!loading&&(hasLessons||empty))return t;
-   if(!/ДНЕВНИК/i.test(t)&&/Войти|Авторизация|Госуслуги/i.test(t)&&!loading)throw Error("AUTH_REQUIRED");
-   await new Promise(resolve=>Timer.schedule(500,false,resolve));
-  }
-  throw Error("Ожидалось: "+expected+". "+diagnostic);
- }
+const sleep=ms=>new Promise(resolve=>Timer.schedule(ms,false,resolve));
+async function bounded(fn,ms,name){
+ let timer;
  try{
-  if(click){
-   await ready(label(date()));
-   const clicked=await web.evaluateJavaScript(`(()=>{const target=${JSON.stringify(target)};const nodes=[...document.querySelectorAll("*")].filter(e=>e.getClientRects().length&&(e.innerText||"").replace(/\\s/g,"")===target);if(!nodes.length)return "missing";nodes[nodes.length-1].click();return "ok";})()`);
-   if(clicked!=="ok")throw Error("Кнопка даты не найдена: "+target);
+  return await Promise.race([
+   new Promise((_,reject)=>{timer=Timer.schedule(ms,false,()=>reject(Error(name+": время ожидания истекло")));}),
+   Promise.resolve().then(fn)
+  ]);
+ }finally{if(timer)timer.invalidate();}
+}
+function inspectPage(t,d){
+ const heading=t.split("\n").find(x=>/^(Понедельник|Вторник|Среда|Четверг|Пятница|Суббота|Воскресенье)\s*,/i.test(x.trim()))||"";
+ const actual=heading.toLowerCase().match(/,\s*0?(\d{1,2})\s+([а-яё]+)/i);
+ const matches=!!actual&&Number(actual[1])+" "+actual[2]===label(d);
+ const hasLessons=/\d{2}:\d{2}\s*[-–—]\s*\d{2}:\d{2}/.test(t);
+ const empty=/нет уроков|нет занятий|уроков нет|занятий нет|выходной/i.test(t);
+ const loading=/информация загружается/i.test(t);
+ const auth=!/ДНЕВНИК/i.test(t)&&/Войти|Авторизация|Госуслуги/i.test(t)&&!loading;
+ return {ready:matches&&!loading&&(hasLessons||empty),auth,matches,loading,hasLessons,empty};
+}
+async function readDay(web,d,click=false){
+ const target=weekdays[d.getUTCDay()]+d.getUTCDate();
+ const deadline=Date.now()+9000;
+ const remaining=()=>Math.max(1,deadline-Date.now());
+ const read=()=>bounded(()=>web.evaluateJavaScript("String(document.body ? document.body.innerText : '')"),Math.min(2500,remaining()),"Чтение ВШ");
+ const select=()=>bounded(()=>web.evaluateJavaScript('(()=>{const target='+JSON.stringify(target)+';const nodes=[...document.querySelectorAll("*")].filter(e=>e.getClientRects().length&&(e.innerText||"").replace(/\\s/g,"")===target);if(!nodes.length)return "missing";nodes[nodes.length-1].click();return "ok";})()'),Math.min(2500,remaining()),"Переключение дня");
+ let selected=false, last={};
+ while(Date.now()<deadline){
+  const t=await read();
+  last=inspectPage(t,d);
+  if(last.auth)throw Error("AUTH_REQUIRED");
+  if(last.ready)return t;
+  if(!last.matches&&!selected&&(click||/ДНЕВНИК/i.test(t))){
+   const result=await select();
+   if(result==="ok"){selected=true;await sleep(600);continue;}
   }
-  return {text:await ready(expected)};
- }catch(e){return {error:String(e)};}
+  await sleep(Math.min(350,remaining()));
+ }
+ throw Error("ВШ: "+label(d)+" не загрузилось"+(last.loading?" (сервер ещё загружает данные)":last.matches?" (уроки не найдены)":" (дата не найдена)"));
+}
+function saveDay(k,raw){
+ const lessons=parse(raw);
+ const next={...cache,[k]:{lessons,updated:Date.now()}};
+ for(const id of Object.keys(next))if(id<today)delete next[id];
+ fm.writeString(path,JSON.stringify(next));cache=next;
 }
 if(!config.runsInWidget){
  try{
- const web=new WebView();await web.loadURL(URL);
- let a=await readDay(web,date(),false);
- if(a.error && a.error.includes("AUTH_REQUIRED") && !config.runsInShortcut){
-  const login=new Alert();login.title="Вход в ВШ";login.message="Войди через Госуслуги в открывшемся окне, перейди в дневник и закрой окно кнопкой Готово.";login.addAction("Открыть ВШ");login.addCancelAction("Отмена");
-  if(await login.presentAlert()!==0)throw Error("Вход отменён");
-  await web.present();
-  await web.loadURL(URL);
-  a=await readDay(web,date(),false);
- }
- if(a.error)throw Error(a.error.includes("AUTH_REQUIRED")?"Вход в ВШ не выполнен. Запусти VC и авторизуйся в его окне.":a.error);
- cache[today]={lessons:parse(a.text),updated:Date.now()};
- fm.writeString(path,JSON.stringify(cache));
- const b=await readDay(web,date(1),true);if(b.error)throw Error(b.error);
- cache[tomorrow]={lessons:parse(b.text),updated:Date.now()};
- for(const k of Object.keys(cache))if(k<today)delete cache[k];
- fm.writeString(path,JSON.stringify(cache));
+  const web=new WebView();
+  await bounded(()=>web.loadURL(URL),8000,"Открытие ВШ");
+  let raw;
+  try{raw=await readDay(web,date());}
+  catch(e){
+   if(!String(e).includes("AUTH_REQUIRED"))throw e;
+   if(config.runsInShortcut)throw Error("Требуется вход в ВШ: открой VC");
+   const login=new Alert();login.title="Вход в ВШ";login.message="Сессия ВШ истекла. Войди в открывшемся окне, перейди в дневник и закрой окно кнопкой Готово.";login.addAction("Открыть ВШ");login.addCancelAction("Использовать кэш");
+   if(await login.presentAlert()!==0)throw Error("Вход отменён");
+   await web.present();
+   // Считываем уже открытую страницу без повторной загрузки сайта.
+   raw=await readDay(web,date());
+  }
+  saveDay(today,raw);
+  try{saveDay(tomorrow,await readDay(web,date(1),true));}
+  catch(e){error="Завтра: "+String(e);console.log(error);}
  }catch(e){error=String(e);console.log(error);}
 }
 const w=new ListWidget();w.setPadding(10,12,10,12);
@@ -188,10 +203,10 @@ if(forceLarge || ["large","extraLarge"].includes(config.widgetFamily) || (!confi
   }
  }
  w.addSpacer();
- const f=w.addStack();const u=cache[tomorrow]?.updated||cache[today]?.updated;txt(f,u?"Данные "+new Date(u+10800000).toISOString().slice(11,16):"Нет сохранённых данных",10,muted);f.addSpacer();txt(f,error?"Ошибка загрузки":"2.0.12",10,accent,true);
+ const f=w.addStack();const u=cache[tomorrow]?.updated||cache[today]?.updated;txt(f,u?"Данные "+new Date(u+10800000).toISOString().slice(11,16):"Нет сохранённых данных",10,muted);f.addSpacer();txt(f,error?"Кэш · 2.0.13":"2.0.13",10,accent,true);
  const nextBoundary=slots.flatMap(x=>[min(x.start),min(x.end)]).filter(x=>x>m).sort((a,b)=>a-b)[0];
  w.refreshAfterDate=new Date(Date.now()+Math.min(cur?60:300,nextBoundary===undefined?900:Math.max(10,(nextBoundary-m)*60-n.getUTCSeconds()))*1000);
- if(config.runsInWidget)Script.setWidget(w);else if(!config.runsInShortcut){if(error){const a=new Alert();a.title="Ошибка ВШ";a.message=error;a.addAction("OK");await a.present();}await w.presentLarge();}
+ if(config.runsInWidget)Script.setWidget(w);else if(!config.runsInShortcut){if(error&&!cache[today]&&!cache[tomorrow]){const a=new Alert();a.title="Ошибка ВШ";a.message=error;a.addAction("OK");await a.present();}await w.presentLarge();}
  Script.complete();return;
 }
 if(String(args.widgetParameter||"").trim()==="3"){
@@ -234,5 +249,5 @@ for(const l of unique.slice((page-1)*2,page*2)){txt(right,l.subject,13,white,tru
 if(!unique.length)txt(right,cache[tomorrow]?"Нет заданий":"Не загружено",13,white,true,2);
 w.addSpacer();const foot=w.addStack();const updated=cache[today]?.updated;txt(foot,updated?"Данные "+new Date(updated+10800000).toISOString().slice(11,16):"Нет сохранённых данных",10,muted);foot.addSpacer();if(error)txt(foot,"Ошибка загрузки",10,accent);else txt(foot,"ДЗ "+page+"/"+pages,10,accent,true);
 w.refreshAfterDate=new Date(Date.now()+15*60000);
-if(config.runsInWidget)Script.setWidget(w);else if(!config.runsInShortcut){if(error){const a=new Alert();a.title="Ошибка ВШ";a.message=error;a.addAction("OK");await a.present();}await w.presentMedium();}
+if(config.runsInWidget)Script.setWidget(w);else if(!config.runsInShortcut){if(error&&!cache[today]&&!cache[tomorrow]){const a=new Alert();a.title="Ошибка ВШ";a.message=error;a.addAction("OK");await a.present();}await w.presentMedium();}
 Script.complete();
