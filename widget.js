@@ -1,4 +1,4 @@
-// VS Widget 2.0.15
+// VS Widget 2.0.16
 const URL="https://vs.belregion.ru/schools/diary";
 const fm=FileManager.local(), path=fm.joinPath(fm.documentsDirectory(),"vs-v2.json");
 const date=(offset=0)=>new Date(Date.now()+10800000+offset*86400000);
@@ -23,11 +23,16 @@ function timeline(lessons){
 function state(l,m){return m>=min(l.end)?"done":m>=min(l.start)?"current":"future";}
 function progress(l,m){return Math.max(0,Math.min(1,(m-min(l.start))/Math.max(1,min(l.end)-min(l.start))));}
 function crossed(s){return Array.from(String(s)).map(c=>/\s/.test(c)?c:c+"\u0336").join("");}
+function displaySubject(s){
+ const name=String(s).trim();
+ return /^(?:россия\s*[-–—:]\s*мои\s+горизонты|мои\s+горизонты|горизонты|разговоры(?:\s+о\s+важном)?)(?:\s|$|\()/i.test(name)?"Классный час":name;
+}
 function emoji(s){
- const pairs=[[/огэ/i,"✍️"],[/алгебр|математик/i,"🧮"],[/геометр/i,"📐"],[/вероятност|статист/i,"📊"],[/информат|python/i,"💻"],[/русск/i,"📝"],[/литератур/i,"📚"],[/истори/i,"🏛️"],[/географ/i,"🌍"],[/биологи/i,"🧬"],[/хими/i,"🧪"],[/физическ/i,"🏃"],[/физик/i,"⚡"],[/иностран|англий/i,"🇬🇧"],[/труд/i,"🛠️"],[/горизонт/i,"🧭"]];
+ s=displaySubject(s);
+ const pairs=[[/^классный час$/i,"💬"],[/огэ/i,"✍️"],[/алгебр|математик/i,"🧮"],[/геометр/i,"📐"],[/вероятност|статист/i,"📊"],[/информат|python/i,"💻"],[/русск/i,"📝"],[/литератур/i,"📚"],[/истори/i,"🏛️"],[/географ/i,"🌍"],[/биологи/i,"🧬"],[/хими/i,"🧪"],[/физическ/i,"🏃"],[/физик/i,"⚡"],[/иностран|англий/i,"🇬🇧"],[/труд/i,"🛠️"],[/горизонт/i,"🧭"]];
  return pairs.find(x=>x[0].test(s))?.[1]||"📘";
 }
-function shortSubject(s){return String(s).replace(/Россия\s*[-–—]\s*мои горизонты/i,"Горизонты").replace(/Подготовка к ОГЭ по русскому языку/i,"ОГЭ русский").replace(/Физическая культура/i,"Физкультура").replace(/Вероятность и статистика/i,"Вер. и статистика").replace(/Трудные вопросы математики/i,"Доп. математика").replace(/Иностранный язык/i,"Иностранный");}
+function shortSubject(s){return displaySubject(s).replace(/Россия\s*[-–—]\s*мои горизонты/i,"Горизонты").replace(/Подготовка к ОГЭ по русскому языку/i,"ОГЭ русский").replace(/Физическая культура/i,"Физкультура").replace(/Вероятность и статистика/i,"Вер. и статистика").replace(/Трудные вопросы математики/i,"Доп. математика").replace(/Иностранный язык/i,"Иностранный");}
 
 function parse(raw){
  const a=raw.split("\n").map(x=>x.trim()).filter(Boolean), out=[];
@@ -37,7 +42,7 @@ function parse(raw){
  const subject=a[i+1]||"";if(!subject||/основы программирования на python/i.test(subject))continue;
  const room=a.slice(Math.max(0,i-4),i).reverse().find(x=>/каб\./i.test(x))||"";
  let hw=[];for(let j=i+2;j<a.length;j++){if(/^\d+\s*мин\.|^\d{1,2}$|Скачать расписание/i.test(a[j])||re.test(a[j]))break;hw.push(a[j]);}
- out.push({subject:subject.replace(/\s*\(.*\)$/,""),start:m[1],end:m[2],room,hw:hw.join(" ")});
+ out.push({subject:displaySubject(subject.replace(/\s*\(.*\)$/,"")),start:m[1],end:m[2],room,hw:hw.join(" ")});
  }return out;
 }
 let cache={};
@@ -49,6 +54,7 @@ try {
 } catch(e) { console.log("Cache: "+String(e)); }
 for(const k of Object.keys(cache)) {
  if(!cache[k] || !Array.isArray(cache[k].lessons)) delete cache[k];
+ else cache[k].lessons=cache[k].lessons.map(l=>({...l,subject:displaySubject(l.subject)}));
 }
 
 function homework(){
@@ -211,7 +217,7 @@ if(forceLarge || ["large","extraLarge"].includes(config.widgetFamily) || (!confi
   if(mode!=="2"&&hw.length>4)largeText(w,"+"+(hw.length-4)+" заданий · страница 2",10,accent);
  }
  w.addSpacer();
- const f=w.addStack();const u=cache[tomorrow]?.updated||cache[today]?.updated;largeText(f,u?"Данные "+new Date(u+10800000).toISOString().slice(11,16):"Нет сохранённых данных",10,muted);f.addSpacer();largeText(f,error?"Кэш · 2.0.15":"2.0.15",10,accent,true);
+ const f=w.addStack();const u=cache[tomorrow]?.updated||cache[today]?.updated;largeText(f,u?"Данные "+new Date(u+10800000).toISOString().slice(11,16):"Нет сохранённых данных",10,muted);f.addSpacer();largeText(f,error?"Кэш · 2.0.16":"2.0.16",10,accent,true);
  const nextBoundary=slots.flatMap(x=>[min(x.start),min(x.end)]).filter(x=>x>m).sort((a,b)=>a-b)[0];
  w.refreshAfterDate=new Date(Date.now()+Math.min(cur?60:300,nextBoundary===undefined?900:Math.max(10,(nextBoundary-m)*60-n.getUTCSeconds()))*1000);
  if(config.runsInWidget)Script.setWidget(w);else if(!config.runsInShortcut){if(error&&!cache[today]&&!cache[tomorrow]){const a=new Alert();a.title="Ошибка ВШ";a.message=error;a.addAction("OK");await a.present();}await w.presentLarge();}
