@@ -1,4 +1,4 @@
-// VS Widget 2.0.13
+// VS Widget 2.0.14
 const URL="https://vs.belregion.ru/schools/diary";
 const fm=FileManager.local(), path=fm.joinPath(fm.documentsDirectory(),"vs-v2.json");
 const date=(offset=0)=>new Date(Date.now()+10800000+offset*86400000);
@@ -9,6 +9,7 @@ const months=["января","февраля","марта","апреля","ма�
 const label=d=>d.getUTCDate()+" "+months[d.getUTCMonth()];
 const min=s=>{const [h,m]=s.split(":").map(Number);return h*60+m};
 
+function lessonCount(n){return n+" "+(n%100>=11&&n%100<=14?"уроков":n%10===1?"урок":n%10>=2&&n%10<=4?"урока":"уроков");}
 function timeline(lessons){
  const sorted=lessons.slice().sort((a,b)=>min(a.start)-min(b.start));
  const slots=[];
@@ -160,23 +161,14 @@ if(forceLarge || ["large","extraLarge"].includes(config.widgetFamily) || (!confi
  else if(next){title=emoji(next.subject)+" "+next.subject;detail="Начало в "+next.start;}
  else if(ls.length){title="✅ Уроки окончены";detail="Конец в "+ls[ls.length-1].end;p=1;}
  else{title=cache[today]?"☀️ Нет уроков":"Нет данных";detail=cache[today]?"Свободный день":"Обнови VC";}
- txt(w,title,20,white,true,1);
- const info=w.addStack();txt(info,detail+" · "+done+"/"+ls.length+" уроков",12,accent,true);info.addSpacer();if(cur)txt(info,Math.round(p*100)+"%",12,accent,true);
+ txt(w,title,22,white,true,1);
+ const info=w.addStack();txt(info,detail+" · "+done+"/"+ls.length+" уроков",13,accent,true);info.addSpacer();if(cur)txt(info,Math.round(p*100)+"%",12,accent,true);
  w.addSpacer(4);
  const bar=w.addStack();bar.layoutHorizontally();bar.size=new Size(270,6);bar.backgroundColor=new Color("#FFFFFF",.18);bar.cornerRadius=3;bar.spacing=0;
  if(p>0){const f=bar.addStack();f.size=new Size(270*p,6);f.cornerRadius=3;f.backgroundColor=cur?.type==="break"?new Color("#FDD58D"):accent;}if(p<1)bar.addSpacer();
- const section=name=>{w.addSpacer(5);const a=w.addStack();a.backgroundColor=new Color("#FFFFFF",.12);a.cornerRadius=5;a.setPadding(3,6,3,6);txt(a,name,11,accent,true);a.addSpacer();};
- const hw=homework();
- if(mode!=="3"){
-  section("ДЗ НА ЗАВТРА · "+label(date(1)));
-  const start=mode==="2"?4:0;
-  const items=hw.slice(start,mode==="2"?start+6:start+4);
-  if(!items.length)txt(w,cache[tomorrow]?"Нет заданий на этой странице":"Не загружено",12,muted);
-  for(const l of items){w.addSpacer(2);txt(w,emoji(l.subject)+" "+l.subject,13,white,true);txt(w,l.hw,12,muted,false,mode==="2"?4:2);}
-  if(mode!=="2"&&hw.length>4)txt(w,"+"+(hw.length-4)+" заданий · страница 2",10,accent);
- }
+ const section=name=>{w.addSpacer(5);const a=w.addStack();a.backgroundColor=new Color("#FFFFFF",.12);a.cornerRadius=5;a.setPadding(3,6,3,6);txt(a,name,13,accent,true);a.addSpacer();};
  if(mode!=="2"){
-  section(showToday?"РАСПИСАНИЕ НА СЕГОДНЯ":"РАСПИСАНИЕ НА ЗАВТРА");
+  section((showToday?"РАСПИСАНИЕ НА СЕГОДНЯ":"РАСПИСАНИЕ НА ЗАВТРА")+(cache[showToday?today:tomorrow]?", "+lessonCount(list.length):""));
   if(!sched.length)txt(w,cache[showToday?today:tomorrow]?"Нет уроков":"Не загружено",12,muted);
   const cols=w.addStack();cols.layoutHorizontally();const split=Math.ceil(list.length/2);
   for(let i=0;i<2;i++){
@@ -186,31 +178,46 @@ if(forceLarge || ["large","extraLarge"].includes(config.widgetFamily) || (!confi
     const st=showToday?state(l,m):"future";
     const row=c.addStack();row.layoutHorizontally();row.centerAlignContent();
     if(st==="current"){row.backgroundColor=new Color("#FFFFFF",.15);row.cornerRadius=4;}
-    txt(row,emoji(l.subject),11,white);
+    txt(row,emoji(l.subject),13,white);
     row.addSpacer(3);
-    const name=shortSubject(l.subject);txt(row,st==="done"?crossed(name):name,mode==="3"?13:11,st==="done"?new Color("#EBC7F2",.65):white,true);
+    const name=shortSubject(l.subject);txt(row,st==="done"?crossed(name):name,mode==="3"?16:13,st==="done"?new Color("#EBC7F2",.65):white,true);
     const clock=l.start+"–"+l.end+(l.room?" · "+l.room.replace(/\s*каб\.?/i,""):"");
-    txt(c,st==="done"?crossed(clock):clock,mode==="3"?11:10,muted);
+    txt(c,st==="done"?crossed(clock):clock,mode==="3"?13:12,muted);
     const br=sched.find(x=>x.type==="break"&&x.start===l.end);
     if(br){
      const bs=showToday?state(br,m):"future";
      const rr=c.addStack();rr.layoutHorizontally();if(bs==="current"){rr.backgroundColor=new Color("#FDD58D",.18);rr.cornerRadius=4;}
      const str=br.start+"–"+br.end+" · "+(min(br.end)-min(br.start))+"м";
-     txt(rr,"☕",10,white);rr.addSpacer(2);txt(rr,bs==="done"?crossed(str):str,10,bs==="current"?new Color("#FDD58D"):new Color("#EBC7F2",bs==="done"?.55:.85),bs==="current");
+     txt(rr,"☕",11,white);rr.addSpacer(2);txt(rr,bs==="done"?crossed(str):str,11,bs==="current"?new Color("#FDD58D"):new Color("#EBC7F2",bs==="done"?.55:.85),bs==="current");
     }
     c.addSpacer(2);
    }
   }
  }
+ const hw=homework();
+ if(mode!=="3"){
+  section("ДЗ НА ЗАВТРА · "+label(date(1)));
+  const start=mode==="2"?4:0;
+  const items=hw.slice(start,mode==="2"?start+6:start+4);
+  if(!items.length)txt(w,cache[tomorrow]?"Нет заданий на этой странице":"Не загружено",12,muted);
+  const drawTask=(parent,l)=>{parent.addSpacer(2);txt(parent,emoji(l.subject)+" "+l.subject,14,white,true);txt(parent,l.hw,13,muted,false,mode==="2"?4:2);};
+  if(mode!=="2"&&items.length>2&&list.length>=6){
+   for(let i=0;i<items.length;i+=2){
+    const row=w.addStack();row.layoutHorizontally();
+    for(let j=0;j<2;j++){if(j)row.addSpacer(8);const c=row.addStack();c.layoutVertically();c.size=new Size(131,0);if(items[i+j])drawTask(c,items[i+j]);}
+   }
+  }else for(const l of items)drawTask(w,l);
+  if(mode!=="2"&&hw.length>4)txt(w,"+"+(hw.length-4)+" заданий · страница 2",10,accent);
+ }
  w.addSpacer();
- const f=w.addStack();const u=cache[tomorrow]?.updated||cache[today]?.updated;txt(f,u?"Данные "+new Date(u+10800000).toISOString().slice(11,16):"Нет сохранённых данных",10,muted);f.addSpacer();txt(f,error?"Кэш · 2.0.13":"2.0.13",10,accent,true);
+ const f=w.addStack();const u=cache[tomorrow]?.updated||cache[today]?.updated;txt(f,u?"Данные "+new Date(u+10800000).toISOString().slice(11,16):"Нет сохранённых данных",10,muted);f.addSpacer();txt(f,error?"Кэш · 2.0.14":"2.0.14",10,accent,true);
  const nextBoundary=slots.flatMap(x=>[min(x.start),min(x.end)]).filter(x=>x>m).sort((a,b)=>a-b)[0];
  w.refreshAfterDate=new Date(Date.now()+Math.min(cur?60:300,nextBoundary===undefined?900:Math.max(10,(nextBoundary-m)*60-n.getUTCSeconds()))*1000);
  if(config.runsInWidget)Script.setWidget(w);else if(!config.runsInShortcut){if(error&&!cache[today]&&!cache[tomorrow]){const a=new Alert();a.title="Ошибка ВШ";a.message=error;a.addAction("OK");await a.present();}await w.presentLarge();}
  Script.complete();return;
 }
 if(String(args.widgetParameter||"").trim()==="3"){
- const h=w.addStack();txt(h,"РАСПИСАНИЕ НА ЗАВТРА",12,white,true);h.addSpacer();txt(h,label(date(1)),11,muted,true);
+ const h=w.addStack();txt(h,"РАСПИСАНИЕ НА ЗАВТРА"+(cache[tomorrow]?", "+lessonCount(cache[tomorrow].lessons.length):""),12,white,true);h.addSpacer();txt(h,label(date(1)),11,muted,true);
  w.addSpacer(4);
  const ls=cache[tomorrow]?.lessons||[];
  if(!ls.length)txt(w,cache[tomorrow]?"Нет уроков":"Нет данных · обнови VC",14,white,true);
